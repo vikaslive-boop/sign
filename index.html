@@ -1,0 +1,1064 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Sign Ups & Sign Ins Dashboard</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #f5f6f8; color: #1a1a2e; min-height: 100vh; }
+
+  /* ── LOGIN PAGE ── */
+  #loginPage {
+    min-height: 100vh; display: flex; align-items: center; justify-content: center;
+    background: linear-gradient(135deg, #eff6ff 0%, #f0fdf4 100%);
+  }
+  .login-card {
+    background: #fff; border-radius: 20px; padding: 48px 40px; width: 100%; max-width: 420px;
+    box-shadow: 0 8px 40px rgba(0,0,0,0.10); text-align: center;
+  }
+  .login-logo { font-size: 22px; font-weight: 700; color: #1a1a2e; margin-bottom: 8px; }
+  .login-logo span { color: #2563eb; }
+  .login-sub { font-size: 14px; color: #64748b; margin-bottom: 36px; }
+  .btn-google {
+    display: flex; align-items: center; justify-content: center; gap: 12px;
+    width: 100%; padding: 14px 20px; border-radius: 12px;
+    border: 2px solid #e2e8f0; background: #fff; cursor: pointer;
+    font-size: 15px; font-weight: 600; color: #1a1a2e;
+    transition: all 0.2s; text-decoration: none;
+  }
+  .btn-google:hover { border-color: #2563eb; background: #eff6ff; transform: translateY(-1px); box-shadow: 0 4px 16px rgba(37,99,235,0.15); }
+  .btn-google img { width: 22px; height: 22px; }
+  .login-note { font-size: 12px; color: #94a3b8; margin-top: 20px; }
+
+  /* ── PENDING PAGE ── */
+  #pendingPage {
+    min-height: 100vh; display: none; align-items: center; justify-content: center;
+    background: linear-gradient(135deg, #eff6ff 0%, #f0fdf4 100%);
+  }
+  .pending-card {
+    background: #fff; border-radius: 20px; padding: 48px 40px; width: 100%; max-width: 420px;
+    box-shadow: 0 8px 40px rgba(0,0,0,0.10); text-align: center;
+  }
+  .pending-icon { font-size: 48px; margin-bottom: 16px; }
+  .pending-title { font-size: 20px; font-weight: 700; color: #1a1a2e; margin-bottom: 10px; }
+  .pending-sub { font-size: 14px; color: #64748b; line-height: 1.6; margin-bottom: 24px; }
+  .btn-signout {
+    padding: 10px 24px; border-radius: 10px; border: 1px solid #e2e8f0;
+    background: #fff; color: #64748b; font-size: 13px; cursor: pointer;
+    transition: all 0.2s;
+  }
+  .btn-signout:hover { border-color: #ef4444; color: #ef4444; background: #fef2f2; }
+
+  /* ── DASHBOARD ── */
+  #dashboardPage { display: none; }
+
+  header {
+    background: #fff; border-bottom: 1px solid #e8eaed;
+    padding: 16px 32px; display: flex; align-items: center;
+    justify-content: space-between; flex-wrap: wrap; gap: 12px;
+    position: sticky; top: 0; z-index: 100;
+  }
+  .logo { font-size: 17px; font-weight: 600; color: #1a1a2e; letter-spacing: -0.3px; }
+  .logo span { color: #2563eb; }
+  .header-right { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .live-badge { font-size: 11px; font-weight: 500; background: #ecfdf5; color: #059669; border: 1px solid #a7f3d0; padding: 4px 10px; border-radius: 20px; display: flex; align-items: center; gap: 5px; }
+  .live-dot { width: 6px; height: 6px; background: #10b981; border-radius: 50%; animation: pulse 1.5s infinite; }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.3} }
+  .last-updated { font-size: 12px; color: #94a3b8; }
+  .user-info { display: flex; align-items: center; gap: 8px; font-size: 13px; color: #64748b; }
+  .user-avatar { width: 28px; height: 28px; border-radius: 50%; background: #eff6ff; border: 2px solid #bfdbfe; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 600; color: #2563eb; overflow: hidden; }
+  .user-avatar img { width: 100%; height: 100%; object-fit: cover; }
+  .btn-logout { font-size: 12px; padding: 5px 12px; border-radius: 8px; border: 1px solid #e2e8f0; background: #fff; color: #64748b; cursor: pointer; transition: all 0.2s; }
+  .btn-logout:hover { border-color: #ef4444; color: #ef4444; }
+
+  .main { padding: 24px 32px; max-width: 1400px; margin: 0 auto; }
+
+  .filter-bar {
+    background: #fff; border: 1px solid #e8eaed; border-radius: 12px;
+    padding: 16px 20px; margin-bottom: 12px;
+    display: flex; gap: 16px; flex-wrap: wrap; align-items: flex-end;
+  }
+  .filter-group { display: flex; flex-direction: column; gap: 5px; }
+  .filter-group label { font-size: 11px; font-weight: 600; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.5px; }
+  .filter-group select,
+  .filter-group input[type="date"] {
+    font-size: 13px; padding: 7px 12px; border-radius: 8px;
+    border: 1px solid #e2e8f0; background: #fff; color: #1a1a2e;
+    cursor: pointer; outline: none; transition: border-color 0.2s; height: 36px;
+  }
+  .filter-group select:hover, .filter-group select:focus,
+  .filter-group input[type="date"]:hover, .filter-group input[type="date"]:focus { border-color: #2563eb; }
+  .date-range { display: flex; align-items: center; gap: 8px; }
+  .date-range span { font-size: 12px; color: #94a3b8; }
+  .filter-divider { width: 1px; height: 36px; background: #e2e8f0; align-self: flex-end; }
+
+  .btn-clear {
+    height: 36px; padding: 0 16px; border-radius: 8px;
+    border: 1px solid #e2e8f0; background: #fff; color: #64748b;
+    font-size: 13px; cursor: pointer; transition: all 0.2s;
+    display: flex; align-items: center; gap: 6px; align-self: flex-end;
+  }
+  .btn-clear:hover { border-color: #ef4444; color: #ef4444; background: #fef2f2; }
+
+  .active-filters { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; min-height: 4px; }
+  .filter-tag {
+    font-size: 12px; padding: 4px 10px; background: #eff6ff; color: #2563eb;
+    border: 1px solid #bfdbfe; border-radius: 20px;
+    display: flex; align-items: center; gap: 6px;
+  }
+  .filter-tag button { background: none; border: none; cursor: pointer; color: #93c5fd; font-size: 15px; line-height: 1; padding: 0; }
+  .filter-tag button:hover { color: #2563eb; }
+
+  .metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 14px; margin-bottom: 24px; }
+  .metric-card { background: #fff; border-radius: 12px; padding: 18px 20px; border: 1px solid #e8eaed; }
+  .metric-card .m-label { font-size: 11px; color: #94a3b8; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 8px; }
+  .metric-card .m-value { font-size: 28px; font-weight: 700; color: #1a1a2e; line-height: 1; margin-bottom: 4px; }
+  .metric-card .m-sub { font-size: 12px; color: #64748b; }
+  .metric-card.blue  { border-top: 3px solid #5e8cee; }
+  .metric-card.green { border-top: 3px solid #10b981; }
+  .metric-card.amber { border-top: 3px solid #f59e0b; }
+  .metric-card.slate { border-top: 3px solid #64748b; }
+
+  .charts-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px; }
+  .chart-card { background: #fff; border-radius: 12px; padding: 22px; border: 1px solid #e8eaed; }
+  .chart-card.full { grid-column: 1 / -1; }
+  .chart-header { margin-bottom: 16px; }
+  .chart-title { font-size: 14px; font-weight: 600; color: #1a1a2e; margin-bottom: 3px; }
+  .chart-sub { font-size: 12px; color: #94a3b8; }
+  .legend { display: flex; gap: 16px; margin-bottom: 12px; flex-wrap: wrap; }
+  .legend-item { display: flex; align-items: center; gap: 6px; font-size: 12px; color: #64748b; }
+  .legend-sq { width: 10px; height: 10px; border-radius: 3px; }
+
+  .loading-state { text-align: center; padding: 80px 20px; color: #94a3b8; }
+  .loading-state .spinner { width: 32px; height: 32px; border: 3px solid #e2e8f0; border-top-color: #2563eb; border-radius: 50%; animation: spin 0.7s linear infinite; margin: 0 auto 16px; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .error-state { text-align: center; padding: 60px 20px; color: #ef4444; }
+
+  /* ── YEAR OF ADMISSION SPECIAL ── */
+  .yoa-section { margin-top: 32px; }
+  .yoa-section .section-title {
+    font-size: 20px; font-weight: 800; color: #1a1a2e; margin-bottom: 6px;
+    background: linear-gradient(135deg, #2563eb, #7c3aed, #ec4899);
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+  .yoa-section .section-sub { font-size: 13px; color: #94a3b8; margin-bottom: 20px; }
+
+  .yoa-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px; }
+  .yoa-card {
+    background: #fff; border-radius: 16px; padding: 24px; border: 1px solid #e8eaed;
+    position: relative; overflow: hidden;
+  }
+  .yoa-card.full { grid-column: 1 / -1; }
+  .yoa-card::before {
+    content: ''; position: absolute; top: 0; left: 0; right: 0; height: 4px;
+    background: linear-gradient(90deg, #2563eb, #7c3aed, #ec4899, #f59e0b);
+    background-size: 300% 100%;
+    animation: gradientShift 4s ease infinite;
+  }
+  @keyframes gradientShift { 0%{background-position:0% 50%} 50%{background-position:100% 50%} 100%{background-position:0% 50%} }
+
+  .yoa-stats-row { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 20px; }
+  .yoa-stat {
+    flex: 1; min-width: 120px; padding: 16px; border-radius: 12px; text-align: center;
+    background: linear-gradient(135deg, #eff6ff, #f5f3ff);
+    border: 1px solid #e0e7ff;
+    transition: transform 0.3s, box-shadow 0.3s;
+  }
+  .yoa-stat:hover { transform: translateY(-4px) scale(1.02); box-shadow: 0 8px 24px rgba(37,99,235,0.15); }
+  .yoa-stat .stat-year { font-size: 13px; font-weight: 700; color: #7c3aed; margin-bottom: 4px; }
+  .yoa-stat .stat-count { font-size: 24px; font-weight: 800; color: #1a1a2e; }
+  .yoa-stat .stat-pct { font-size: 11px; color: #64748b; margin-top: 2px; }
+
+  .yoa-heatmap-container { overflow-x: auto; }
+  .yoa-heatmap {
+    display: grid; gap: 3px; min-width: 600px;
+  }
+  .heatmap-cell {
+    border-radius: 4px; aspect-ratio: 1; position: relative; cursor: pointer;
+    transition: transform 0.2s, box-shadow 0.2s;
+  }
+  .heatmap-cell:hover { transform: scale(1.5); box-shadow: 0 4px 16px rgba(0,0,0,0.2); z-index: 10; }
+  .heatmap-label { font-size: 10px; color: #94a3b8; display: flex; align-items: center; justify-content: center; font-weight: 600; }
+  .heatmap-legend { display: flex; align-items: center; gap: 6px; margin-top: 12px; font-size: 11px; color: #94a3b8; }
+  .heatmap-legend-cell { width: 14px; height: 14px; border-radius: 3px; }
+
+  /* Animated counter */
+  @keyframes countUp { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+  .animate-in { animation: countUp 0.6s ease-out forwards; }
+
+  /* Bubble chart tooltip */
+  .yoa-tooltip {
+    position: absolute; background: #1a1a2e; color: #fff; padding: 8px 14px;
+    border-radius: 10px; font-size: 12px; pointer-events: none; opacity: 0;
+    transition: opacity 0.2s; z-index: 1000; white-space: nowrap;
+    box-shadow: 0 4px 20px rgba(0,0,0,0.3);
+  }
+
+  @media (max-width: 700px) {
+    .main { padding: 16px; }
+    header { padding: 14px 16px; }
+    .charts-grid { grid-template-columns: 1fr; }
+    .yoa-grid { grid-template-columns: 1fr; }
+    .filter-bar { gap: 12px; }
+    .login-card, .pending-card { padding: 36px 24px; margin: 16px; }
+  }
+</style>
+</head>
+<body>
+
+<!-- LOGIN -->
+<div id="loginPage">
+  <div class="login-card">
+    <div class="login-logo"><span>Activity</span> Dashboard</div>
+    <div class="login-sub">Sign in to access the dashboard</div>
+    <button class="btn-google" onclick="signInWithGoogle()">
+      <img src="https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg" alt="G"/>
+      Continue with Google
+    </button>
+    <div class="login-note">Only authorised members can access this dashboard.</div>
+  </div>
+</div>
+
+<!-- PENDING -->
+<div id="pendingPage">
+  <div class="pending-card">
+    <div class="pending-icon">⏳</div>
+    <div class="pending-title">Access Requested</div>
+    <div class="pending-sub">Your request has been sent to the admin for approval.<br/>You'll get access once it's approved. Please check back later.</div>
+    <button class="btn-signout" onclick="signOut()">Sign out</button>
+  </div>
+</div>
+
+<!-- DASHBOARD -->
+<div id="dashboardPage">
+  <header>
+    <div class="logo"><span>Activity</span> Dashboard</div>
+    <div class="header-right">
+      <div id="lastUpdated" class="last-updated">Fetching data…</div>
+      <div class="live-badge"><div class="live-dot"></div> Live · Auto-refresh 60s</div>
+      <div class="user-info">
+        <div class="user-avatar" id="userAvatar"></div>
+        <span id="userEmail"></span>
+      </div>
+      <button class="btn-logout" onclick="signOut()">Sign out</button>
+    </div>
+  </header>
+
+  <div class="main">
+    <div class="filter-bar">
+      <div class="filter-group">
+        <label>Year</label>
+        <select id="yearSel"><option value="all">All years</option></select>
+      </div>
+      <div class="filter-group">
+        <label>Month</label>
+        <select id="monthSel"><option value="all">All months</option></select>
+      </div>
+      <div class="filter-divider"></div>
+      <div class="filter-group">
+        <label>Date range</label>
+        <div class="date-range">
+          <input type="date" id="dateFrom"/>
+          <span>to</span>
+          <input type="date" id="dateTo"/>
+        </div>
+      </div>
+      <div class="filter-divider"></div>
+      <div class="filter-group">
+        <label>Type</label>
+        <select id="typeSel">
+          <option value="all">Sign Ups + Sign Ins</option>
+          <option value="signup">Sign Ups only</option>
+          <option value="signin">Sign Ins only</option>
+        </select>
+      </div>
+      <div class="filter-divider"></div>
+      <div class="filter-group">
+        <label>View by</label>
+        <select id="viewSel">
+          <option value="monthly">Monthly</option>
+          <option value="weekly">Weekly</option>
+          <option value="daily">Daily</option>
+        </select>
+      </div>
+      <button class="btn-clear" onclick="clearAllFilters()">✕ Clear all filters</button>
+    </div>
+
+    <div class="active-filters" id="activeTags"></div>
+
+    <div id="appContent">
+      <div class="loading-state">
+        <div class="spinner"></div>
+        Loading data…
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const SUPABASE_URL  = 'https://jokkmfcfedwiyulhqmrz.supabase.co';
+const SUPABASE_ANON = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Impva2ttZmNmZWR3aXl1bGhxbXJ6Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NDc0ODE5MjUsImV4cCI6MjA2MzA1NzkyNX0.5FRQxVDsOQ8sZQ6RYjbkmmLon-HReFnSqcvEP5FV4d0';
+const ALLOWED = ['vikas@dbmci.one', 'daniel.paul@egurukulapp.com'];
+
+const { createClient } = supabase;
+const sb = createClient(SUPABASE_URL, SUPABASE_ANON, {
+  auth: {
+    detectSessionInUrl: true,
+    persistSession: true,
+    autoRefreshToken: true,
+    flowType: 'implicit'
+  }
+});
+
+async function signInWithGoogle() {
+  const { error } = await sb.auth.signInWithOAuth({
+    provider: 'google',
+    options: {
+      redirectTo: 'https://vikaslive-boop.github.io/Sign_up/',
+      skipBrowserRedirect: false
+    }
+  });
+  if (error) alert('Login failed: ' + error.message);
+}
+
+async function signOut() {
+  await sb.auth.signOut();
+  showPage('login');
+}
+
+async function checkAccess(email) {
+  const { data, error } = await sb
+    .from('approved_emails')
+    .select('approved')
+    .eq('email', email)
+    .single();
+  if (error || !data) return false;
+  return data.approved === true;
+}
+
+async function requestAccess(user) {
+  const { data: existing } = await sb
+    .from('approved_emails')
+    .select('email')
+    .eq('email', user.email)
+    .single();
+  if (!existing) {
+    await sb.from('approved_emails').insert({ email: user.email, approved: false });
+  }
+  await notifyAdmins(user);
+}
+
+async function notifyAdmins(user) {
+  try {
+    const res = await fetch(`${SUPABASE_URL}/functions/v1/notify-admin`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${SUPABASE_ANON}`
+      },
+      body: JSON.stringify({
+        requesterEmail: user.email,
+        requesterName: user.user_metadata?.full_name || user.email
+      })
+    });
+    const data = await res.json();
+    console.log('Notification result:', data);
+  } catch(e) {
+    console.error('Notification error:', e);
+  }
+}
+
+function showPage(page) {
+  document.getElementById('loginPage').style.display     = page === 'login'     ? 'flex'  : 'none';
+  document.getElementById('pendingPage').style.display   = page === 'pending'   ? 'flex'  : 'none';
+  document.getElementById('dashboardPage').style.display = page === 'dashboard' ? 'block' : 'none';
+}
+
+async function initAuth() {
+  const { data: { session } } = await sb.auth.getSession();
+  if (!session) { showPage('login'); return; }
+  const user  = session.user;
+  const email = user.email;
+  const allowed = await checkAccess(email);
+  if (allowed) {
+    showPage('dashboard');
+    const avatarEl = document.getElementById('userAvatar');
+    const avatar = user.user_metadata?.avatar_url;
+    if (avatar) avatarEl.innerHTML = `<img src="${avatar}"/>`;
+    else avatarEl.textContent = email[0].toUpperCase();
+    document.getElementById('userEmail').textContent = email;
+    attachListeners();
+    fetchData();
+    setInterval(fetchData, 60000);
+  } else {
+    await requestAccess(user);
+    showPage('pending');
+  }
+}
+
+let authHandled = false;
+sb.auth.onAuthStateChange(async (event, session) => {
+  if (authHandled) return;
+  if (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED') {
+    authHandled = true;
+    window.history.replaceState(null, '', window.location.pathname);
+    await initAuth();
+  }
+  if (event === 'SIGNED_OUT') {
+    authHandled = false;
+    window.history.replaceState(null, '', window.location.pathname);
+    showPage('login');
+  }
+});
+
+(async () => {
+  const { data: { session } } = await sb.auth.getSession();
+  if (session) { authHandled = true; await initAuth(); }
+  else showPage('login');
+})();
+
+// ── DASHBOARD LOGIC ──
+const CSV_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vR_-2XkH8w9vaODhrkjtkMI-qA1oefVdRTG4go9l3jV3xKoQR2tLXAQvBfybQhiK2ThzXx-zDCjN4ff/pub?gid=0&single=true&output=csv';
+const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+let allRows = [];
+let chartInstances = {};
+
+function parseDate(str) {
+  if (!str) return null;
+  str = str.trim();
+  let m = str.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})$/);
+  if (m) { let y = +m[3]; if (y < 100) y += 2000; return new Date(y, +m[2]-1, +m[1]); }
+  const d = new Date(str);
+  return isNaN(d) ? null : d;
+}
+
+function fetchData() {
+  Papa.parse(CSV_URL, {
+    download: true, header: true, skipEmptyLines: true,
+    complete(res) {
+      processData(res.data);
+      document.getElementById('lastUpdated').textContent = 'Updated ' + new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
+    },
+    error() {
+      document.getElementById('appContent').innerHTML = `<div class="error-state"><p>Could not load data.</p><p>Please refresh the page.</p></div>`;
+    }
+  });
+}
+
+function processData(raw) {
+  allRows = [];
+  raw.forEach(r => {
+    const keys = Object.keys(r);
+    const type = (r[keys[0]] || '').trim();
+    if (!type || type === 'Download status') return;
+    let dateStr = r['created_on'] || r['Created_on'] || Object.values(r)[1] || '';
+    const dt = parseDate(dateStr);
+    if (!dt || dt < new Date(2024, 0, 1)) return;
+    let week  = r['created_week']  || r['Created_week']  || Object.values(r)[2] || '';
+    let month = r['created_month'] || r['Created_month'] || Object.values(r)[3] || '';
+    let year  = r['created_year']  || r['Created_year']  || Object.values(r)[4] || dt.getFullYear();
+    let yoa   = r['year_of_admission'] || r['Year_of_admission'] || r['Year_Of_Admission'] || Object.values(r)[5] || '';
+    yoa = String(yoa).trim();
+    if (yoa === 'NA' || yoa === 'na' || yoa === '' || yoa === 'undefined' || yoa === 'null') yoa = null;
+    else yoa = +yoa || null;
+
+    allRows.push({
+      type, isSignup: /sign.?up/i.test(type), isSignin: /sign.?in/i.test(type),
+      dt, year: +year || dt.getFullYear(), month: +month || dt.getMonth()+1,
+      week: +week || getWeekNum(dt), day: dt.toISOString().slice(0,10),
+      yoa
+    });
+  });
+  populateFilters();
+  renderDashboard();
+}
+
+function getWeekNum(d) {
+  const jan1 = new Date(d.getFullYear(), 0, 1);
+  return Math.ceil(((d - jan1) / 86400000 + jan1.getDay() + 1) / 7);
+}
+
+function populateFilters() {
+  const years = [...new Set(allRows.map(r => r.year))].sort();
+  const ySel = document.getElementById('yearSel');
+  const curY = ySel.value;
+  ySel.innerHTML = '<option value="all">All years</option>';
+  years.forEach(y => {
+    const o = document.createElement('option');
+    o.value = y; o.textContent = y;
+    if (String(y) === curY) o.selected = true;
+    ySel.appendChild(o);
+  });
+}
+
+function updateMonthFilter() {
+  const y = document.getElementById('yearSel').value;
+  const mSel = document.getElementById('monthSel');
+  const cur = mSel.value;
+  const months = [...new Set(allRows.filter(r => y === 'all' || r.year === +y).map(r => r.month))].sort((a,b)=>a-b);
+  mSel.innerHTML = '<option value="all">All months</option>';
+  months.forEach(mn => {
+    const o = document.createElement('option');
+    o.value = mn; o.textContent = MONTHS[mn-1];
+    if (String(mn) === cur) o.selected = true;
+    mSel.appendChild(o);
+  });
+}
+
+function getFiltered() {
+  const y = document.getElementById('yearSel').value;
+  const m = document.getElementById('monthSel').value;
+  const type = document.getElementById('typeSel').value;
+  const from = document.getElementById('dateFrom').value;
+  const to   = document.getElementById('dateTo').value;
+  const fromDt = from ? new Date(from) : null;
+  const toDt   = to   ? new Date(to + 'T23:59:59') : null;
+  return allRows.filter(r => {
+    if (y !== 'all' && r.year  !== +y) return false;
+    if (m !== 'all' && r.month !== +m) return false;
+    if (type === 'signup' && !r.isSignup) return false;
+    if (type === 'signin' && !r.isSignin) return false;
+    if (fromDt && r.dt < fromDt) return false;
+    if (toDt   && r.dt > toDt)   return false;
+    return true;
+  });
+}
+
+function clearAllFilters() {
+  document.getElementById('yearSel').value  = 'all';
+  document.getElementById('typeSel').value  = 'all';
+  document.getElementById('dateFrom').value = '';
+  document.getElementById('dateTo').value   = '';
+  updateMonthFilter();
+  document.getElementById('monthSel').value = 'all';
+  renderDashboard();
+}
+
+function updateActiveTags() {
+  const y = document.getElementById('yearSel').value;
+  const m = document.getElementById('monthSel').value;
+  const type = document.getElementById('typeSel').value;
+  const from = document.getElementById('dateFrom').value;
+  const to   = document.getElementById('dateTo').value;
+  const tags = [];
+  if (y !== 'all')    tags.push({ label:'Year: '+y,             clear:()=>{ document.getElementById('yearSel').value='all'; updateMonthFilter(); renderDashboard(); }});
+  if (m !== 'all')    tags.push({ label:'Month: '+MONTHS[+m-1], clear:()=>{ document.getElementById('monthSel').value='all'; renderDashboard(); }});
+  if (type !== 'all') tags.push({ label:type==='signup'?'Sign Ups only':'Sign Ins only', clear:()=>{ document.getElementById('typeSel').value='all'; renderDashboard(); }});
+  if (from)           tags.push({ label:'From: '+from,           clear:()=>{ document.getElementById('dateFrom').value=''; renderDashboard(); }});
+  if (to)             tags.push({ label:'To: '+to,               clear:()=>{ document.getElementById('dateTo').value=''; renderDashboard(); }});
+  window._tagClears = tags.map(t=>t.clear);
+  const container = document.getElementById('activeTags');
+  container.innerHTML = '';
+  tags.forEach((t,i)=>{
+    const el = document.createElement('div');
+    el.className = 'filter-tag';
+    el.innerHTML = `${t.label} <button onclick="window._tagClears[${i}]()">×</button>`;
+    container.appendChild(el);
+  });
+}
+
+function groupData(rows, view) {
+  const map = {};
+  rows.forEach(r => {
+    let key;
+    if (view==='monthly')     key = r.year+'-'+String(r.month).padStart(2,'0');
+    else if (view==='weekly') key = r.year+'-W'+String(r.week).padStart(2,'0');
+    else                      key = r.day;
+    if (!map[key]) map[key] = { signups:0, signins:0 };
+    if (r.isSignup) map[key].signups++;
+    else if (r.isSignin) map[key].signins++;
+    else map[key].signups++;
+  });
+  const keys = Object.keys(map).sort();
+  return {
+    labels: keys.map(k => {
+      if (view==='monthly') { const [y,mo]=k.split('-'); return MONTHS[+mo-1]+'\''+String(y).slice(2); }
+      if (view==='weekly')  return k.replace('-',' ');
+      const d = new Date(k+'T00:00:00');
+      return (d.getMonth()+1)+'/'+d.getDate();
+    }),
+    signups: keys.map(k=>map[k].signups),
+    signins: keys.map(k=>map[k].signins),
+    count: keys.length,
+  };
+}
+
+function destroyChart(id) {
+  if (chartInstances[id]) { chartInstances[id].destroy(); delete chartInstances[id]; }
+}
+
+const BLUE='#2563EB', GREEN='#10b981';
+const BLUEF='rgba(37,99,235,0.10)', GREENF='rgba(16,185,129,0.08)';
+const GRID='rgba(0,0,0,0.05)', TICK='#94a3b8';
+
+// Gradient palette for YOA
+const YOA_COLORS = [
+  '#2563eb','#7c3aed','#ec4899','#f59e0b','#10b981','#06b6d4','#8b5cf6',
+  '#ef4444','#14b8a6','#f97316','#6366f1','#84cc16','#e879f9','#0ea5e9'
+];
+
+function labelPlugin() {
+  return {
+    id:'topLabels',
+    afterDatasetsDraw(chart) {
+      const ctx = chart.ctx;
+      if (chart.data.labels.length > 60) return;
+      chart.data.datasets.forEach((ds,di) => {
+        const meta = chart.getDatasetMeta(di);
+        if (meta.hidden) return;
+        meta.data.forEach((el,i) => {
+          const v = ds.data[i]; if (!v) return;
+          const pos = el.tooltipPosition();
+          ctx.save(); ctx.font='600 10px -apple-system,sans-serif';
+          ctx.fillStyle=ds.borderColor||ds.backgroundColor||'#555'; ctx.textAlign='center'; ctx.textBaseline='bottom';
+          ctx.fillText(typeof v === 'object' ? v.y || '' : v.toLocaleString(), pos.x, pos.y-5); ctx.restore();
+        });
+      });
+    }
+  };
+}
+
+function renderDashboard() {
+  updateMonthFilter();
+  updateActiveTags();
+  const filtered   = getFiltered();
+  const view       = document.getElementById('viewSel').value;
+  const typeFilter = document.getElementById('typeSel').value;
+  const { labels, signups, signins, count:periods } = groupData(filtered, view);
+  const totalSU = signups.reduce((a,b)=>a+b,0);
+  const totalSI = signins.reduce((a,b)=>a+b,0);
+  const total   = totalSU + totalSI;
+  const ratio   = total ? Math.round(totalSU/total*100) : 0;
+  const showSignup = typeFilter !== 'signin';
+  const showSignin = typeFilter !== 'signup';
+  const periodLabel = view==='daily'?'day':view==='weekly'?'week':'month';
+
+  // YOA analysis — only from 2025 sign-ups
+  const yoaRows2025 = filtered.filter(r => r.isSignup && r.dt >= new Date(2025, 0, 1));
+  const yoaMap = {};
+  let yoaTotal = 0, yoaNACount = 0;
+  yoaRows2025.forEach(r => {
+    if (r.yoa) { yoaMap[r.yoa] = (yoaMap[r.yoa]||0) + 1; yoaTotal++; }
+    else yoaNACount++;
+  });
+  const yoaYears = Object.keys(yoaMap).map(Number).sort();
+
+  // YOA by month (for stacked area)
+  const yoaByMonth = {};
+  yoaRows2025.forEach(r => {
+    if (!r.yoa) return;
+    const mk = r.year + '-' + String(r.month).padStart(2,'0');
+    if (!yoaByMonth[mk]) yoaByMonth[mk] = {};
+    yoaByMonth[mk][r.yoa] = (yoaByMonth[mk][r.yoa]||0) + 1;
+  });
+  const yoaMonthKeys = Object.keys(yoaByMonth).sort();
+  const yoaMonthLabels = yoaMonthKeys.map(k => { const [y,mo]=k.split('-'); return MONTHS[+mo-1]+" '"+String(y).slice(2); });
+
+  document.getElementById('appContent').innerHTML = `
+    <div class="metrics">
+      <div class="metric-card blue">
+        <div class="m-label">Sign Ups</div>
+        <div class="m-value">${totalSU.toLocaleString()}</div>
+        <div class="m-sub">${ratio}% of total</div>
+      </div>
+      <div class="metric-card green">
+        <div class="m-label">Sign Ins</div>
+        <div class="m-value">${totalSI.toLocaleString()}</div>
+        <div class="m-sub">${100-ratio}% of total</div>
+      </div>
+      <div class="metric-card amber">
+        <div class="m-label">Total Counts</div>
+        <div class="m-value">${total.toLocaleString()}</div>
+        <div class="m-sub">${periods} ${periodLabel}s</div>
+      </div>
+      <div class="metric-card slate">
+        <div class="m-label">Avg / ${periodLabel.charAt(0).toUpperCase()+periodLabel.slice(1)}</div>
+        <div class="m-value">${periods?Math.round(total/periods).toLocaleString():0}</div>
+        <div class="m-sub">events per ${periodLabel}</div>
+      </div>
+    </div>
+
+    <div class="charts-grid">
+      <div class="chart-card full">
+        <div class="chart-header">
+          <div class="chart-title">Sign Ups vs Sign Ins — trend over time</div>
+          <div class="chart-sub">${view.charAt(0).toUpperCase()+view.slice(1)} view · smooth line</div>
+        </div>
+        <div class="legend">
+          ${showSignup?'<div class="legend-item"><div class="legend-sq" style="background:#2563EB"></div>Sign Ups</div>':''}
+          ${showSignin?'<div class="legend-item"><div class="legend-sq" style="background:#10b981"></div>Sign Ins</div>':''}
+        </div>
+        <div style="height:300px"><canvas id="cLine"></canvas></div>
+      </div>
+      <div class="chart-card">
+        <div class="chart-header">
+          <div class="chart-title">${typeFilter==='signin'?'Sign Ins':'Sign Ups'} — bar breakdown</div>
+          <div class="chart-sub">Count per ${periodLabel}</div>
+        </div>
+        <div style="height:260px"><canvas id="cBar"></canvas></div>
+      </div>
+      <div class="chart-card">
+        <div class="chart-header">
+          <div class="chart-title">Sign Ups by day of week</div>
+          <div class="chart-sub">Which days drive the most activity</div>
+        </div>
+        <div style="height:260px"><canvas id="cDonut"></canvas></div>
+      </div>
+    </div>
+
+    <!-- ═══════ YEAR OF ADMISSION SECTION ═══════ -->
+    <div class="yoa-section">
+      <div class="section-title">🎓 Year of Admission — Deep Dive</div>
+      <div class="section-sub">Sign-ups from Jan 2025 onwards · ${yoaTotal.toLocaleString()} students with known admission year${yoaNACount?' · '+yoaNACount.toLocaleString()+' not disclosed':''}</div>
+
+      <div class="yoa-stats-row" id="yoaStatsRow"></div>
+
+      <div class="yoa-grid">
+        <div class="yoa-card full">
+          <div class="chart-header">
+            <div class="chart-title">📊 Admission Year Composition Over Time</div>
+            <div class="chart-sub">Stacked area — how each batch contributes month by month</div>
+          </div>
+          <div style="height:340px"><canvas id="cYoaStacked"></canvas></div>
+        </div>
+
+        <div class="yoa-card">
+          <div class="chart-header">
+            <div class="chart-title">🏆 Admission Year Ranking</div>
+            <div class="chart-sub">Horizontal race — who's leading?</div>
+          </div>
+          <div style="height:300px"><canvas id="cYoaRace"></canvas></div>
+        </div>
+
+        <div class="yoa-card">
+          <div class="chart-header">
+            <div class="chart-title">🍩 Admission Year Share</div>
+            <div class="chart-sub">Proportional breakdown</div>
+          </div>
+          <div style="height:300px"><canvas id="cYoaPie"></canvas></div>
+        </div>
+
+        <div class="yoa-card full">
+          <div class="chart-header">
+            <div class="chart-title">🔥 Activity Heatmap — Admission Year × Month</div>
+            <div class="chart-sub">Darker = more sign-ups from that batch in that month</div>
+          </div>
+          <div class="yoa-heatmap-container" id="yoaHeatmapContainer"></div>
+        </div>
+
+        <div class="yoa-card full">
+          <div class="chart-header">
+            <div class="chart-title">📈 Cumulative Growth by Admission Year</div>
+            <div class="chart-sub">Running total — watch each batch accumulate over time</div>
+          </div>
+          <div style="height:320px"><canvas id="cYoaCumulative"></canvas></div>
+        </div>
+      </div>
+    </div>
+  `;
+
+  // ── Render YOA stat cards ──
+  const statsRow = document.getElementById('yoaStatsRow');
+  yoaYears.forEach((yr, i) => {
+    const cnt = yoaMap[yr];
+    const pct = yoaTotal ? (cnt/yoaTotal*100).toFixed(1) : 0;
+    const card = document.createElement('div');
+    card.className = 'yoa-stat animate-in';
+    card.style.animationDelay = (i * 0.1) + 's';
+    card.innerHTML = `<div class="stat-year">Batch ${yr}</div><div class="stat-count">${cnt.toLocaleString()}</div><div class="stat-pct">${pct}%</div>`;
+    statsRow.appendChild(card);
+  });
+
+  // ── Charts ──
+  const pointR = labels.length>40?2:labels.length>20?3:4;
+  const ticksX = { color:TICK, font:{size:11}, maxRotation:45, autoSkip:true, maxTicksLimit:Math.min(labels.length,16) };
+  const ticksY = { color:TICK, font:{size:11} };
+
+  const lineDatasets = [];
+  if (showSignup) lineDatasets.push({ label:'Sign Ups', data:signups, borderColor:BLUE,  backgroundColor:BLUEF,  borderWidth:2.5, tension:0.45, fill:true, pointBackgroundColor:BLUE,  pointRadius:pointR, pointHoverRadius:6 });
+  if (showSignin) lineDatasets.push({ label:'Sign Ins', data:signins, borderColor:GREEN, backgroundColor:GREENF, borderWidth:2.5, tension:0.45, fill:true, pointBackgroundColor:GREEN, pointRadius:pointR, pointHoverRadius:6 });
+
+  destroyChart('line');
+  chartInstances['line'] = new Chart(document.getElementById('cLine'), {
+    type:'line', plugins:[labelPlugin()],
+    data:{ labels, datasets:lineDatasets },
+    options:{ responsive:true, maintainAspectRatio:false,
+      plugins:{ legend:{display:false}, tooltip:{mode:'index',intersect:false,padding:10,cornerRadius:8} },
+      scales:{ x:{grid:{color:GRID},ticks:ticksX}, y:{grid:{color:GRID},ticks:ticksY,beginAtZero:true} }
+    }
+  });
+
+  const barData = typeFilter==='signin'?signins:signups;
+  const barClr  = typeFilter==='signin'?GREEN:BLUE;
+  const barClrA = typeFilter==='signin'?'rgba(16,185,129,0.75)':'rgba(37,99,235,0.75)';
+  destroyChart('bar');
+  chartInstances['bar'] = new Chart(document.getElementById('cBar'), {
+    type:'bar', plugins:[labelPlugin()],
+    data:{ labels, datasets:[{ label:typeFilter==='signin'?'Sign Ins':'Sign Ups', data:barData, backgroundColor:barClrA, borderColor:barClr, borderWidth:1, borderRadius:4, borderSkipped:false }] },
+    options:{ responsive:true, maintainAspectRatio:false,
+      plugins:{ legend:{display:false}, tooltip:{padding:10,cornerRadius:8} },
+      scales:{ x:{grid:{display:false},ticks:ticksX}, y:{grid:{color:GRID},ticks:ticksY,beginAtZero:true} },
+      layout:{ padding:{right:20} }
+    }
+  });
+
+  destroyChart('donut');
+  const dayLabels = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+  const dayCounts = [0,0,0,0,0,0,0];
+  filtered.forEach(r => {
+    const dow = r.dt.getDay();
+    const idx = dow===0?6:dow-1;
+    if (r.isSignup) dayCounts[idx]++;
+  });
+  chartInstances['donut'] = new Chart(document.getElementById('cDonut'), {
+    type:'bar', plugins:[labelPlugin()],
+    data:{ labels:dayLabels, datasets:[{ label:'Sign Ups', data:dayCounts,
+      backgroundColor:dayCounts.map(v=>{ const max=Math.max(...dayCounts); const intensity=max?v/max:0; return `rgba(37,99,235,${0.25+intensity*0.65})`; }),
+      borderColor:BLUE, borderWidth:1, borderRadius:6, borderSkipped:false }] },
+    options:{ responsive:true, maintainAspectRatio:false,
+      plugins:{ legend:{display:false}, tooltip:{padding:10,cornerRadius:8} },
+      scales:{ x:{grid:{display:false},ticks:{color:TICK,font:{size:12}}}, y:{grid:{color:GRID},ticks:ticksY,beginAtZero:true} }
+    }
+  });
+
+  // ═══════ YOA CHARTS ═══════
+
+  // 1) Stacked area by month
+  destroyChart('yoaStacked');
+  const stackedDatasets = yoaYears.map((yr, i) => {
+    const clr = YOA_COLORS[i % YOA_COLORS.length];
+    return {
+      label: 'Batch ' + yr,
+      data: yoaMonthKeys.map(mk => (yoaByMonth[mk]||{})[yr] || 0),
+      backgroundColor: clr + '40',
+      borderColor: clr,
+      borderWidth: 2,
+      fill: true,
+      tension: 0.4,
+      pointRadius: 2,
+      pointHoverRadius: 5,
+    };
+  });
+  chartInstances['yoaStacked'] = new Chart(document.getElementById('cYoaStacked'), {
+    type: 'line',
+    data: { labels: yoaMonthLabels, datasets: stackedDatasets },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: {
+        legend: { position: 'bottom', labels: { boxWidth: 12, padding: 12, font: { size: 11 } } },
+        tooltip: { mode: 'index', intersect: false, padding: 10, cornerRadius: 8 }
+      },
+      scales: {
+        x: { grid: { color: GRID }, ticks: { color: TICK, font: { size: 11 } } },
+        y: { stacked: true, grid: { color: GRID }, ticks: { color: TICK, font: { size: 11 } }, beginAtZero: true }
+      }
+    }
+  });
+
+  // 2) Horizontal race bar
+  destroyChart('yoaRace');
+  const sortedYoa = yoaYears.map(y => ({ year: y, count: yoaMap[y] })).sort((a,b) => b.count - a.count);
+  chartInstances['yoaRace'] = new Chart(document.getElementById('cYoaRace'), {
+    type: 'bar',
+    plugins: [{
+      id: 'raceLabels',
+      afterDatasetsDraw(chart) {
+        const ctx = chart.ctx;
+        const meta = chart.getDatasetMeta(0);
+        meta.data.forEach((el, i) => {
+          const v = chart.data.datasets[0].data[i];
+          ctx.save(); ctx.font = '700 12px -apple-system,sans-serif';
+          ctx.fillStyle = '#1a1a2e'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+          ctx.fillText(v.toLocaleString(), el.x + 8, el.y);
+          ctx.restore();
+        });
+      }
+    }],
+    data: {
+      labels: sortedYoa.map(s => 'Batch ' + s.year),
+      datasets: [{
+        data: sortedYoa.map(s => s.count),
+        backgroundColor: sortedYoa.map((_, i) => YOA_COLORS[i % YOA_COLORS.length] + 'CC'),
+        borderColor: sortedYoa.map((_, i) => YOA_COLORS[i % YOA_COLORS.length]),
+        borderWidth: 1.5,
+        borderRadius: 6,
+        borderSkipped: false,
+      }]
+    },
+    options: {
+      indexAxis: 'y', responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { display: false }, tooltip: { padding: 10, cornerRadius: 8 } },
+      scales: {
+        x: { grid: { color: GRID }, ticks: { display: false } },
+        y: { grid: { display: false }, ticks: { color: '#1a1a2e', font: { size: 12, weight: 600 } } }
+      },
+      layout: { padding: { right: 60 } }
+    }
+  });
+
+  // 3) Doughnut
+  destroyChart('yoaPie');
+  chartInstances['yoaPie'] = new Chart(document.getElementById('cYoaPie'), {
+    type: 'doughnut',
+    data: {
+      labels: yoaYears.map(y => 'Batch ' + y),
+      datasets: [{
+        data: yoaYears.map(y => yoaMap[y]),
+        backgroundColor: yoaYears.map((_, i) => YOA_COLORS[i % YOA_COLORS.length] + 'DD'),
+        borderColor: '#fff',
+        borderWidth: 3,
+        hoverOffset: 12,
+      }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false, cutout: '55%',
+      plugins: {
+        legend: { position: 'bottom', labels: { boxWidth: 12, padding: 10, font: { size: 11 } } },
+        tooltip: {
+          padding: 12, cornerRadius: 10,
+          callbacks: { label: ctx => ` ${ctx.label}: ${ctx.parsed.toLocaleString()} (${(ctx.parsed/yoaTotal*100).toFixed(1)}%)` }
+        }
+      }
+    }
+  });
+
+  // 4) Heatmap (HTML canvas-based grid)
+  renderYoaHeatmap(yoaByMonth, yoaMonthKeys, yoaYears);
+
+  // 5) Cumulative growth
+  destroyChart('yoaCumulative');
+  const cumulativeDatasets = yoaYears.map((yr, i) => {
+    const clr = YOA_COLORS[i % YOA_COLORS.length];
+    let running = 0;
+    const data = yoaMonthKeys.map(mk => {
+      running += (yoaByMonth[mk]||{})[yr] || 0;
+      return running;
+    });
+    return {
+      label: 'Batch ' + yr,
+      data,
+      borderColor: clr,
+      backgroundColor: clr + '15',
+      borderWidth: 2.5,
+      tension: 0.35,
+      fill: false,
+      pointRadius: 3,
+      pointHoverRadius: 6,
+      pointBackgroundColor: clr,
+    };
+  });
+  chartInstances['yoaCumulative'] = new Chart(document.getElementById('cYoaCumulative'), {
+    type: 'line',
+    data: { labels: yoaMonthLabels, datasets: cumulativeDatasets },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: {
+        legend: { position: 'bottom', labels: { boxWidth: 12, padding: 12, font: { size: 11 } } },
+        tooltip: { mode: 'index', intersect: false, padding: 10, cornerRadius: 8 }
+      },
+      scales: {
+        x: { grid: { color: GRID }, ticks: { color: TICK, font: { size: 11 } } },
+        y: { grid: { color: GRID }, ticks: { color: TICK, font: { size: 11 } }, beginAtZero: true }
+      }
+    }
+  });
+}
+
+function renderYoaHeatmap(yoaByMonth, monthKeys, yoaYears) {
+  const container = document.getElementById('yoaHeatmapContainer');
+  if (!monthKeys.length || !yoaYears.length) {
+    container.innerHTML = '<div style="padding:20px;color:#94a3b8;text-align:center">No admission year data available yet</div>';
+    return;
+  }
+
+  // Find max for color scaling
+  let maxVal = 0;
+  monthKeys.forEach(mk => {
+    yoaYears.forEach(yr => {
+      const v = (yoaByMonth[mk]||{})[yr] || 0;
+      if (v > maxVal) maxVal = v;
+    });
+  });
+
+  const cols = monthKeys.length + 1;
+  const grid = document.createElement('div');
+  grid.className = 'yoa-heatmap';
+  grid.style.gridTemplateColumns = `80px repeat(${monthKeys.length}, 1fr)`;
+
+  // Header row
+  const corner = document.createElement('div');
+  corner.className = 'heatmap-label';
+  corner.textContent = '';
+  grid.appendChild(corner);
+  monthKeys.forEach(mk => {
+    const [y, mo] = mk.split('-');
+    const lbl = document.createElement('div');
+    lbl.className = 'heatmap-label';
+    lbl.textContent = MONTHS[+mo-1] + "'" + String(y).slice(2);
+    lbl.style.fontSize = '9px';
+    grid.appendChild(lbl);
+  });
+
+  // Data rows
+  yoaYears.forEach((yr, yi) => {
+    const rowLabel = document.createElement('div');
+    rowLabel.className = 'heatmap-label';
+    rowLabel.style.justifyContent = 'flex-end';
+    rowLabel.style.paddingRight = '8px';
+    rowLabel.style.fontWeight = '700';
+    rowLabel.style.color = YOA_COLORS[yi % YOA_COLORS.length];
+    rowLabel.textContent = yr;
+    grid.appendChild(rowLabel);
+
+    monthKeys.forEach(mk => {
+      const v = (yoaByMonth[mk]||{})[yr] || 0;
+      const intensity = maxVal ? v / maxVal : 0;
+      const cell = document.createElement('div');
+      cell.className = 'heatmap-cell';
+      const clr = YOA_COLORS[yi % YOA_COLORS.length];
+      const r = parseInt(clr.slice(1,3),16), g = parseInt(clr.slice(3,5),16), b = parseInt(clr.slice(5,7),16);
+      cell.style.backgroundColor = v === 0 ? '#f1f5f9' : `rgba(${r},${g},${b},${0.15 + intensity * 0.85})`;
+      cell.title = `Batch ${yr} · ${MONTHS[+mk.split('-')[1]-1]} ${mk.split('-')[0]}: ${v} sign-ups`;
+      if (v > 0) {
+        cell.style.display = 'flex';
+        cell.style.alignItems = 'center';
+        cell.style.justifyContent = 'center';
+        cell.style.fontSize = '10px';
+        cell.style.fontWeight = '700';
+        cell.style.color = intensity > 0.5 ? '#fff' : '#1a1a2e';
+        cell.textContent = v;
+      }
+      grid.appendChild(cell);
+    });
+  });
+
+  container.innerHTML = '';
+  container.appendChild(grid);
+
+  // Legend
+  const legend = document.createElement('div');
+  legend.className = 'heatmap-legend';
+  legend.innerHTML = '<span>Less</span>';
+  [0.1, 0.3, 0.5, 0.7, 0.9].forEach(op => {
+    legend.innerHTML += `<div class="heatmap-legend-cell" style="background:rgba(37,99,235,${op})"></div>`;
+  });
+  legend.innerHTML += '<span>More</span>';
+  container.appendChild(legend);
+}
+
+function attachListeners() {
+  document.getElementById('yearSel').addEventListener('change', ()=>{ updateMonthFilter(); renderDashboard(); });
+  document.getElementById('monthSel').addEventListener('change', renderDashboard);
+  document.getElementById('typeSel').addEventListener('change', renderDashboard);
+  document.getElementById('viewSel').addEventListener('change', renderDashboard);
+  document.getElementById('dateFrom').addEventListener('change', renderDashboard);
+  document.getElementById('dateTo').addEventListener('change', renderDashboard);
+}
+</script>
+</body>
+</html>
